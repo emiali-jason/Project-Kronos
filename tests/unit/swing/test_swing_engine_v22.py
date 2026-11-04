@@ -77,8 +77,11 @@ def test_v22_quality_and_monthly_limit():
     vs = []
     for k, p in enumerate([1.0, 5.0, 3.0, 4.0]):
         x = VerdictV22(f"X{k}", "D", LONG, "BUY NOW"); x.priority = p; vs.append(x)
-    sel, skip = monthly_selection(vs, already_this_month=3)
+    from kronos.swing.engine_v22 import RulebookV22
+    sel, skip = monthly_selection(vs, already_this_month=3, rb=RulebookV22(max_new_per_month=5))
     assert [x.priority for x in sel] == [5.0, 4.0] and len(skip) == 2
+    sel, skip = monthly_selection(vs, already_this_month=30)       # PAPER default: no cap
+    assert [x.priority for x in sel] == [5.0, 4.0, 3.0, 1.0] and skip == []
 
 
 def test_no_trade_still_shows_watchlist_needs():

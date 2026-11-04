@@ -63,16 +63,17 @@ def test_stop_exit_and_rupee_pnl(tmp_path):
     assert t["gross_pnl"] == round((t["exit"] - 1000.0) * 10, 2)
 
 
-def test_monthly_limit_respected(tmp_path):
+def test_paper_has_no_monthly_cap(tmp_path):
     el = log(tmp_path)
     m = market(331, burst=330)
-    el.state.update(started="x", last_processed=series(331, 0)[-2]["date"], taken={series(331, 0)[-1]["date"][:7]: 5})
+    el.state.update(started="x", last_processed=series(331, 0)[-2]["date"], taken={series(331, 0)[-1]["date"][:7]: 50})
     el.process(m, {})
-    assert not el.state["pending"]
     rows = json.loads((tmp_path / "state" / f"verdicts-{m.dates[-1][:7]}.json").read_text())["rows"]
     hot = [r for r in rows if r["symbol"] == "HOT" and r["date"] == m.dates[-1]][0]
+    assert hot["note"] != "monthly limit reached"
     if hot["verdict"] == "BUY NOW":
-        assert hot["note"] == "monthly limit reached"
+        p = [x for x in el.state["pending"] if x["symbol"] == "HOT"][0]
+        assert p["day_rank"] == 1 and p["month_seq"] == 51
 
 
 def test_idempotent_and_catch_up(tmp_path):

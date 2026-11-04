@@ -44,10 +44,11 @@ class RulebookV22:
     dip_stop_atr: float = 3.0
     atr_period: int = 14
     shorts_enabled: bool = False
-    # v2.2 quality mode (Sponsor: at most 5 good trades a month)
+    # v2.2 quality mode
     trend_min_ext_atr: float = 3.0        # breakout must close >= 3 ATR above the 50-day average
-    dip_enabled: bool = False             # dip trades earn ~0.5% each: not worth one of 5 monthly slots
-    max_new_per_month: int = 5
+    dip_enabled: bool = False             # dip trades earned ~0.5% each in tests
+    # Sponsor 4 Nov 2026: no monthly cap while PAPER trading (analysis); a live cap is decided later.
+    max_new_per_month: int | None = None
 
 
 RB22 = RulebookV22()
@@ -300,11 +301,13 @@ def evaluate(m, symbol, direction, i):
 
 
 def monthly_selection(candidates, already_this_month, rb=RB22):
-    """Pick today's BUY NOW verdicts to act on, best first, without exceeding the monthly limit.
+    """Pick today's BUY NOW verdicts to act on, best first, without exceeding any monthly limit.
 
     candidates: today's verdicts; already_this_month: BUY NOW trades already taken this calendar month.
     Returns (selected, skipped); skipped ones are reported as 'monthly limit reached'.
     """
     now = sorted((v for v in candidates if v.state == "NOW"), key=lambda v: -v.priority)
+    if rb.max_new_per_month is None:
+        return now, []
     room = max(0, rb.max_new_per_month - already_this_month)
     return now[:room], now[room:]

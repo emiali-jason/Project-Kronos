@@ -3642,13 +3642,13 @@ class _BrowserHandler(BaseHTTPRequestHandler):
                    + (" · days processed " + escape(str(last.get("processed_days"))) if "processed_days" in last else "")
                    + "</p>")
         return ('<section class="panel" id="engine-log"><h2>Engine v2.2 log (PAPER)</h2>'
-                "<p>Research only: Rulebook v2.2 on the 91 NSE stocks, 1-lot PAPER futures trades, max 5 new a month. "
+                "<p>Research only: Rulebook v2.2 on the 91 NSE stocks, 1-lot PAPER futures trade on every signal (no monthly cap while testing). "
                 "Runs automatically at 23:00 while KRONOS is ready and Kite is connected. No orders are placed.</p>"
                 + note + outcome
                 + "<p>State: " + escape(st["state"]) + " · Paper trading since: " + escape(str(st.get("started") or "not started"))
                 + " · Processed through: " + escape(str(st.get("last_processed") or "—"))
                 + " · Open: " + str(st["open"]) + " · Pending entries: " + str(st["pending"])
-                + " · Closed: " + str(st["closed"]) + " · Taken this month: " + str(st["taken_this_month"]) + " of 5</p>"
+                + " · Closed: " + str(st["closed"]) + " · Taken this month: " + str(st["taken_this_month"]) + "</p>"
                 + "<p>Monthly workbook: " + escape(st["workbook_root"]) + "/KRONOS_Engine_v2.2_Log_YYYY-MM.xlsx</p>"
                 + '<form method="post" action="/engine-log/run"><button type="submit"'
                 + (" disabled" if st["state"] == "RUNNING" else "") + ">Run Engine Log now</button></form></section>")

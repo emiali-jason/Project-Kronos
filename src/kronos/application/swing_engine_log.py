@@ -1,7 +1,7 @@
 """WO-11: Rulebook v2.2 daily engine log and PAPER trading (research only).
 
 Runs the v2.2 engine on the 91 Swing NSE equities each day, records every verdict,
-and keeps 1-lot PAPER futures trades for the BUY NOW selections (max 5 a month).
+and keeps 1-lot PAPER futures trades for the BUY NOW signals (no monthly cap while PAPER trading).
 Read-only: it uses the existing authenticated read-only Provider capability for
 instruments and Daily candles. It never places orders, never changes the frozen
 Swing method, its records or publications, and owns only its own folders:
@@ -288,11 +288,12 @@ class SwingEngineLog:
         busy = {p["symbol"] for p in s["open"]} | {p["symbol"] for p in s["pending"]}
         cands = [v for v in verdicts if v.state == "NOW" and v.symbol not in busy]
         selected, skipped = monthly_selection(cands, s["taken"].get(month, 0))
-        for v in selected:
+        for rank, v in enumerate(selected, 1):
             s["taken"][month] = s["taken"].get(month, 0) + 1
             s["pending"].append({"symbol": v.symbol, "signal_date": day, "setup": v.setup,
                                  "signal_close": v.facts["close"], "atr": v.facts["atr"],
-                                 "priority": round(v.priority, 2)})
+                                 "priority": round(v.priority, 2), "day_rank": rank,
+                                 "month_seq": s["taken"][month]})
             events.append(f"SIGNAL {v.symbol} BUY NOW (paper entry at next open)")
         notes = {v.symbol: "monthly limit reached" for v in skipped}
         notes.update({v.symbol: "already in a paper trade" for v in verdicts if v.state == "NOW" and v.symbol in busy})
@@ -358,7 +359,7 @@ class SwingEngineLog:
                     round(sum(t["ret_pct"] for t in ts) / n, 2) if n else ""]
         summary = [["KRONOS Engine v2.2 — daily log and PAPER trading", ""],
                    ["Month", month], ["Paper trading started", s.get("started")],
-                   ["Rules", "Nifty > 200-day; top 30% momentum; fresh close above prior 50-day high, >= 3 ATR above 50-day average; max 5 new a month; stop min(3 ATR,15%); exit close below 50-day average"],
+                   ["Rules", "Nifty > 200-day; top 30% momentum; fresh close above prior 50-day high, >= 3 ATR above 50-day average; every signal is PAPER traded (no monthly cap); stop min(3 ATR,15%); exit close below 50-day average"],
                    ["Sizing", "1 futures lot per trade (current NFO lot size); prices = NSE cash candles as futures proxy; costs 0.10% + 0.05% per month held"],
                    ["", ""], ["", "Trades closed, Winners, Win %, Net P&L (Rs), Avg return %"],
                    ["This month"] + agg(closed_m), ["Since start"] + agg(all_closed),
@@ -368,7 +369,7 @@ class SwingEngineLog:
         verdict_cols = ["date", "symbol", "verdict", "selected", "note", "close", "momentum_rank", "ext_atr",
                         "high_50d", "sma50", "trend_trigger", "pct_to_trigger", "stop", "risk_pct",
                         "waiting_for", "reasons"]
-        trade_cols = ["symbol", "signal_date", "entry_date", "entry", "stop", "lot_size", "lots", "last_close",
+        trade_cols = ["symbol", "signal_date", "priority", "day_rank", "month_seq", "entry_date", "entry", "stop", "lot_size", "lots", "last_close",
                       "exit_level_50d", "exit_date", "exit", "exit_reason", "sessions", "ret_pct",
                       "gross_pnl", "costs", "net_pnl"]
         def table(cols, items):
