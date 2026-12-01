@@ -360,6 +360,58 @@ class SwingEngineLog:
         self.state_root.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp"); tmp.write_text(json.dumps(log)); os.replace(tmp, path)
 
+    # ------------------------------------------------------- paper restart
+    def restart_paper(self):
+        """Sponsor 1 Dec 2026: set the current paper trades aside and restart the record.
+
+        Nothing is deleted: state, verdict logs and workbooks are copied/renamed with a
+        set-aside stamp. Verdict history stays; paper positions, counters and the
+        trade events in the day summaries start again from the latest processed close.
+        """
+        with self._lock:
+            if self._running:
+                return None
+            self._running = True
+        try:
+            s = self.state
+            stamp = self.clock().strftime("%Y%m%d-%H%M")
+            trades = s.get("pending", []) + s.get("open", []) + s.get("closed", [])
+            months = {t.get(k, "")[:7] for t in trades for k in ("signal_date", "entry_date", "exit_date")}
+            months.discard("")
+            months.add(self.clock().strftime("%Y-%m"))
+            self.state_root.mkdir(parents=True, exist_ok=True)
+            if self._state_path().exists():
+                (self.state_root / f"state-set-aside-{stamp}.json").write_text(self._state_path().read_text())
+            for month in sorted(months):
+                log_path = self._month_log_path(month)
+                if log_path.exists():
+                    (self.state_root / f"verdicts-{month}-set-aside-{stamp}.json").write_text(log_path.read_text())
+                    log = json.loads(log_path.read_text())
+                    for day in log.get("days", []):
+                        day.update(events="", selected=0, taken_this_month=0, open_positions=0)
+                    for row in log.get("rows", []):
+                        row["selected"] = False
+                        if row.get("note") in {"already in a paper trade", "monthly limit reached"}:
+                            row["note"] = ""
+                    tmp = log_path.with_suffix(".tmp"); tmp.write_text(json.dumps(log)); os.replace(tmp, log_path)
+                book = self.workbook_root / f"KRONOS_Engine_v2.2_Log_{month}.xlsx"
+                if book.exists():
+                    os.replace(book, self.workbook_root / f"KRONOS_Engine_v2.2_Log_{month}_set-aside-{stamp}.xlsx")
+            start = s.get("last_processed")
+            s.update(started=start, pending=[], open=[], closed=[], taken={},
+                     restarts=s.get("restarts", []) + [{"at": self.clock().isoformat(), "from_close": start,
+                                                        "set_aside": stamp, "trades_set_aside": len(trades)}])
+            self._save()
+            for month in sorted(months):
+                try:
+                    self.write_workbook(month)
+                except Exception:
+                    pass
+            return {"from_close": start, "trades_set_aside": len(trades), "stamp": stamp}
+        finally:
+            with self._lock:
+                self._running = False
+
     # ------------------------------------------------------------ page view
     def latest_view(self):
         """WO-13: latest engine verdict per symbol for the Swing pages (read-only)."""

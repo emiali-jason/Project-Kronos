@@ -3653,7 +3653,13 @@ class _BrowserHandler(BaseHTTPRequestHandler):
                 + " · Closed: " + str(st["closed"]) + " · Taken this month: " + str(st["taken_this_month"]) + "</p>"
                 + "<p>Monthly workbook: " + escape(st["workbook_root"]) + "/KRONOS_Engine_v2.2_Log_YYYY-MM.xlsx</p>"
                 + '<form method="post" action="/engine-log/run"><button type="submit"'
-                + (" disabled" if st["state"] == "RUNNING" else "") + ">Run Engine Log now</button></form></section>")
+                + (" disabled" if st["state"] == "RUNNING" else "") + ">Run Engine Log now</button></form>"
+                + ('<p>Paper record restarted from the close of ' + escape(str(flag_restart)) + '; earlier paper trades set aside (kept, not deleted).</p>'
+                   if (flag_restart := query.get("restarted", [""])[0]) else "")
+                + '<form method="post" action="/engine-log/restart-paper"><label><input type="checkbox" name="confirm" value="RESTART" required> '
+                  'Set the current paper trades aside (kept, not deleted) and restart the paper record from the latest close</label> '
+                  '<button type="submit"' + (" disabled" if st["state"] == "RUNNING" else "")
+                + ">Restart paper record</button></form></section>")
 
     def _swing_research_page(self) -> None:
         """Presentation reads retained status only; no capture or Provider call."""
@@ -3770,6 +3776,25 @@ class _BrowserHandler(BaseHTTPRequestHandler):
         started = engine_log is not None and engine_log.start("MANUAL")
         self._redirect("/swing/research?" + urlencode({"engine": "started" if started else "busy"}) + "#engine-log")
 
+    def _engine_log_restart_paper(self) -> None:
+        """Sponsor 1 Dec 2026: restart the PAPER record; needs the confirm box."""
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            if not 0 < length <= 256:
+                raise ValueError("ENGINE_LOG_REQUEST_INVALID")
+            form = parse_qs(self.rfile.read(length).decode("ascii", "strict"))
+            if form.get("confirm") != ["RESTART"]:
+                raise ValueError("ENGINE_LOG_RESTART_NOT_CONFIRMED")
+        except (ValueError, OSError, UnicodeDecodeError):
+            self._text(HTTPStatus.BAD_REQUEST, "Paper restart not confirmed.")
+            return
+        engine_log = getattr(self.server, "swing_engine_log", None)
+        result = None if engine_log is None else engine_log.restart_paper()
+        if not result:
+            self._redirect("/swing/research?" + urlencode({"engine": "busy"}) + "#engine-log")
+            return
+        self._redirect("/swing/research?" + urlencode({"restarted": result["from_close"] or ""}) + "#engine-log")
+
     def _swing_research_update(self, *, retained_only=False) -> None:
         try:
             length = int(self.headers.get("Content-Length", ""))
@@ -3843,6 +3868,9 @@ class _BrowserHandler(BaseHTTPRequestHandler):
     def _dispatch_post(self, path: str) -> None:
         if path == "/engine-log/run":
             self._engine_log_run()
+            return
+        if path == "/engine-log/restart-paper":
+            self._engine_log_restart_paper()
             return
         if path in {"/control/swing-research/commission", "/control/swing-research/corporate-actions/import"}:
             self._swing_research_authority(path)

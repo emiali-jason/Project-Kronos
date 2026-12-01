@@ -205,3 +205,31 @@ def test_catchup_keeps_pages_current_once_per_half_day(tmp_path):
     el.state["last_processed"] = "2026-12-01"
     clock["t"] = datetime(2026, 12, 1, 18, 0, tzinfo=IST); el._next_check = 0
     el.poll(); assert len(calls) == 2                               # already current
+
+
+def test_restart_paper_sets_trades_aside_and_keeps_everything(tmp_path):
+    el = log(tmp_path, clock=lambda: datetime(2026, 12, 1, 17, 55, tzinfo=IST))
+    trade = {"symbol": "SBIN", "signal_date": "2026-11-11", "entry_date": "2026-11-12", "entry": 1062.0}
+    el.state.update(started="2026-11-03", last_processed="2026-12-01", open=[trade],
+                    closed=[dict(trade, symbol="PNB", exit_date="2026-11-20")], taken={"2026-11": 25})
+    el._save()
+    (tmp_path / "state" / "verdicts-2026-11.json").write_text(json.dumps({
+        "days": [{"date": "2026-11-12", "events": "ENTRY SBIN", "selected": 1}],
+        "rows": [{"date": "2026-11-11", "symbol": "SBIN", "verdict": "BUY NOW", "selected": True, "note": ""}]}))
+    (tmp_path / "wb").mkdir(exist_ok=True)
+    (tmp_path / "wb" / "KRONOS_Engine_v2.2_Log_2026-11.xlsx").write_bytes(b"old")
+    result = el.restart_paper()
+    assert result == {"from_close": "2026-12-01", "trades_set_aside": 2, "stamp": "20261201-1755"}
+    s = el.state
+    assert s["started"] == "2026-12-01" and s["open"] == [] and s["closed"] == [] and s["taken"] == {}
+    assert s["restarts"][0]["trades_set_aside"] == 2
+    aside = json.loads((tmp_path / "state" / "state-set-aside-20261201-1755.json").read_text())
+    assert aside["open"][0]["symbol"] == "SBIN"                                   # kept, not deleted
+    assert (tmp_path / "state" / "verdicts-2026-11-set-aside-20261201-1755.json").exists()
+    assert (tmp_path / "wb" / "KRONOS_Engine_v2.2_Log_2026-11_set-aside-20261201-1755.xlsx").read_bytes() == b"old"
+    month = json.loads((tmp_path / "state" / "verdicts-2026-11.json").read_text())
+    assert month["days"][0]["events"] == "" and month["rows"][0]["selected"] is False
+    assert month["rows"][0]["verdict"] == "BUY NOW"                                # verdict history stays
+    assert (tmp_path / "wb" / "KRONOS_Engine_v2.2_Log_2026-11.xlsx").read_bytes() != b"old"   # fresh workbook
+    el._running = True
+    assert el.restart_paper() is None                                             # never during a run
