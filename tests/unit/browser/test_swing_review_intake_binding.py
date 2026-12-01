@@ -2746,3 +2746,10 @@ def test_review_writer_invalidates_before_commit_and_preserves_rejected_bytes(na
     with workflow.page_response():
         pass
     assert not workflow.publish_page_generation(old)
+
+
+@pytest.fixture(autouse=True)
+def _legacy_nse_cards(monkeypatch):
+    """These tests cover the pre-WO-12 NSE Review cards, kept switchable (WO12_NSE_ENGINE_CARDS)."""
+    import kronos.browser.views as views
+    monkeypatch.setattr(views, "WO12_NSE_ENGINE_CARDS", False)

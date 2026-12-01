@@ -326,7 +326,14 @@ class SwingEngineLog:
                          "sma50": f.get("sma50"), "stop": v.plan.get("stop"), "risk_pct": v.plan.get("risk_pct"),
                          "trend_trigger": f.get("trend_trigger"), "pct_to_trigger": f.get("pct_to_trigger"),
                          "strength_ok": (f.get("momentum_rank") is not None
-                                         and f.get("momentum_rank") <= f.get("momentum_cutoff", 0))})
+                                         and f.get("momentum_rank") <= f.get("momentum_cutoff", 0)),
+                         # WO-12: enough to explain the verdict on the Swing pages
+                         "momentum_of": f.get("momentum_of"), "momentum_cutoff": f.get("momentum_cutoff"),
+                         "nifty_close": f.get("nifty_close"), "nifty_sma200": f.get("nifty_sma200"),
+                         "atr": f.get("atr"), "strong_close_level": f.get("strong_close_level"),
+                         "fresh_breakout": f.get("fresh_breakout"), "setup": v.setup,
+                         "plan_entry": v.plan.get("entry"), "plan_exit": v.plan.get("exit"),
+                         "plan_hold": v.plan.get("typical_hold")})
         return rows
 
     def _write_day_log(self, m, k, rows, summary):
@@ -341,6 +348,34 @@ class SwingEngineLog:
         log["rows"] = [r for r in log["rows"] if r["date"] != day] + rows
         self.state_root.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp"); tmp.write_text(json.dumps(log)); os.replace(tmp, path)
+
+    # ------------------------------------------------------------ page view
+    def latest_view(self):
+        """WO-12: latest engine verdict per symbol for the Swing pages (read-only)."""
+        today = self.clock().date()
+        months = [today.strftime("%Y-%m"), (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")]
+        for month in months:
+            path = self._month_log_path(month)
+            try:
+                stamp = path.stat().st_mtime
+            except OSError:
+                continue
+            cached = getattr(self, "_view_cache", None)
+            if cached is not None and cached[0] == (str(path), stamp):
+                return cached[1]
+            try:
+                log = json.loads(path.read_text())
+            except (OSError, ValueError):
+                continue
+            if not log.get("rows"):
+                continue
+            day = max(r["date"] for r in log["rows"])
+            summary = next((d for d in log.get("days", []) if d["date"] == day), None)
+            view = {"as_of": day, "market": summary,
+                    "rows": {r["symbol"]: r for r in log["rows"] if r["date"] == day}}
+            self._view_cache = ((str(path), stamp), view)
+            return view
+        return None
 
     # -------------------------------------------------------------- workbook
     def write_workbook(self, month):

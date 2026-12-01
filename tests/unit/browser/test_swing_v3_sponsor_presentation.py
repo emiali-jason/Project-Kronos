@@ -938,3 +938,10 @@ def test_browser_routes_select_exact_v3_cycle_and_keep_notifications_healthy(
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+@pytest.fixture(autouse=True)
+def _legacy_nse_cards(monkeypatch):
+    """These tests cover the pre-WO-12 NSE card, kept switchable (WO12_NSE_ENGINE_CARDS)."""
+    import kronos.browser.views as views
+    monkeypatch.setattr(views, "WO12_NSE_ENGINE_CARDS", False)

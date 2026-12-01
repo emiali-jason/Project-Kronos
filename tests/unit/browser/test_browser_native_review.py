@@ -1,3 +1,4 @@
+import pytest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -2093,3 +2094,11 @@ function paste(i){targets[i].listeners.paste({preventDefault(){},clipboardData:{
     for case in ("success", "stale"):
         result = subprocess.run([node, "-e", harness, case], capture_output=True, text=True)
         assert result.returncode == 0, result.stderr
+
+
+
+@pytest.fixture(autouse=True)
+def _legacy_nse_cards(monkeypatch):
+    """These tests cover the pre-WO-12 NSE cards, kept switchable (WO12_NSE_ENGINE_CARDS)."""
+    import kronos.browser.views as views
+    monkeypatch.setattr(views, "WO12_NSE_ENGINE_CARDS", False)

@@ -875,6 +875,8 @@ class KronosBrowserServer(ThreadingHTTPServer):
                     and not getattr(self.connection_governance, "maintenance_active", True)
                     and not getattr(self.connection_governance, "shutting_down", True)
                     and not self._shutdown_started))
+            from kronos.browser.swing_engine_cards import set_provider
+            set_provider(self.swing_engine_log.latest_view)
         except Exception:
             self.swing_engine_log = None
         self.local_analysis = None

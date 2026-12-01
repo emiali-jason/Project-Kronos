@@ -354,3 +354,10 @@ def test_new_narrow_action_rule_is_swing_contained():
     rule='.native-opportunity .native-opportunity-actions .button{white-space:normal;overflow-wrap:anywhere}'
     assert '.swing-card-list '+rule in page
     assert page.count(rule)==1
+
+
+@pytest.fixture(autouse=True)
+def _legacy_nse_cards(monkeypatch):
+    """These tests cover the pre-WO-12 NSE card, kept switchable (WO12_NSE_ENGINE_CARDS)."""
+    import kronos.browser.views as views
+    monkeypatch.setattr(views, "WO12_NSE_ENGINE_CARDS", False)

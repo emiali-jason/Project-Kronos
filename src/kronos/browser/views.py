@@ -743,6 +743,48 @@ def _swing_intake_row(native_intake, item):  # type: ignore[no-untyped-def]
         and (not row.get("eligible") or row.get("assessment_sha256") == item.result_sha256)), None)
 
 
+# WO-12 (Dec 2026, Sponsor): NSE Opportunities show the Engine v2.2 stage and what it
+# is waiting for; NSE Review explains why picked / why not tradeable, without the
+# chart / Question Pack / Answer workflow. False restores the earlier NSE cards.
+WO12_NSE_ENGINE_CARDS = True
+
+
+def _nse_technical_report(projection, instrument, run_identity, assessment_sha256,
+                          direction, requirement_sha256):
+    """WO-12: the exact bound technical summary report, or None (same matching as the panel)."""
+    if projection is None or projection.get("error") or not requirement_sha256:
+        return None
+    workspace = projection.get("workspace")
+    if (workspace is None or workspace.get("state") != "CURRENT"
+            or workspace.get("run_identity") != run_identity):
+        return None
+    matches = [report for report in projection.get("technical_summaries", ())
+        if report["binding"] == dict(run_identity=run_identity,
+            publication_sha256=workspace["manifest"], instrument=instrument,
+            direction=direction, assessment_sha256=assessment_sha256,
+            requirement_sha256=requirement_sha256,
+            provider_source_identity=report["binding"]["provider_source_identity"])]
+    if len(matches) != 1 or matches[0]["schema"] != "KRONOS-SWING-NSE-TECHNICAL-SUMMARY-V1":
+        return None
+    return matches[0]
+
+
+def _nse_kronos_badge(projection, instrument, run_identity, assessment_sha256,
+                      direction, requirement_sha256):
+    """WO-12: the Kronos Local opinion badge (kept visible beside the engine stage)."""
+    selection = _nse_local_selection(projection, instrument, run_identity, assessment_sha256,
+                                     direction, requirement_sha256)
+    result = None if selection is None else selection[3]
+    if result is None:
+        text = "Kronos opinion · " + ("UNAVAILABLE" if selection is None else str(selection[0]))
+    else:
+        overall = result["thesis"]["overall"]
+        text = ("Kronos · " + str(overall["disposition"]) + " · " + str(overall["direction"])
+                + " · " + str(overall["conviction"]) + " conviction")
+    return ('<div class="swing-compact-summary"><span class="swing-compact-badge">'
+            + escape(text.replace("_", " ")) + '</span></div>')
+
+
 def _nse_technical_panel(projection, instrument, run_identity, assessment_sha256,
                          direction, requirement_sha256, *, compact=False):
     """Present only the exact source-bound numerical subprojection, never a vote."""
@@ -1293,6 +1335,13 @@ def _native_opportunity_card(
         + pending_markup + '</div>'
     )
     compact = _swing_compact_summary(item, native_intake, intake_row, v2, pending)
+    if item.product_path is NativeProductPath.NSE and WO12_NSE_ENGINE_CARDS:
+        # WO-12: Opportunities shows only the stage and what it is waiting for;
+        # the detailed reasons live on Review.
+        from kronos.browser.swing_engine_cards import opportunity_card
+        return opportunity_card(item, _nse_kronos_badge(
+            native_intake, item.canonical_instrument, item.run_identity, item.result_sha256,
+            item.direction.value, None if intake_row is None else intake_row.get("requirement_sha256")))
     v2_now = v2 is not None and v2.classification in {"BUY_NOW", "SELL_NOW"}
     return (
         '<article class="opportunity native-opportunity"><div class="opp-head">'
@@ -4952,7 +5001,7 @@ def render_v1_review(
     body += _chart_upload_script() + _answer_upload_script() + _bulk_import_status_script()
     return _page(
         title="Review",
-        subtitle="Copy a chart image, click its target, and paste with ⌘V.",
+        subtitle="Why each candidate was picked and what it still needs (MCX charts: paste with ⌘V).",
         snapshot=snapshot,
         active_nav="Swing",
         active_tab="Review",
@@ -5225,26 +5274,35 @@ def _receipt_native_review(projection, promotions_v2=(), bulk_import=None, *, an
     current_import = _bulk_import_current(bulk_import, projection)
     historical = []
     body = _intake_workspace_header(projection, show_internal=not promotions_v2)
-    body += '<section class="review-note current-review-operation"><strong>Current Review operation</strong>'
-    if current_import:
-        body += '<p>Exact current run, request and pack match the retained batch below.</p>'
-    elif bulk_import is not None and bulk_import.get("unavailable"):
-        body += '<p role="alert">IMPORT STATUS UNAVAILABLE · no current success is established.</p>'
-    else:
-        body += '<p>No verified import batch for the current run and Question Pack. Older completed activity does not establish current success.</p>'
-    body += '</section>' + _answer_rejection_banner(answer_notice, projection)
-    if (bulk_import is not None and not bulk_import.get("unavailable")
-            and bulk_import["state"] == "COMPLETED" and not current_import
-            and bulk_import.get("run_identity") is not None
-            and projection.get("workspace") is not None and not projection["error"]):
-        historical.append(_bulk_import_panel(bulk_import))
-    else:
-        body += _bulk_import_panel(bulk_import, current=current_import)
-    body += ('<div class="review-note"><strong>NATIVE REVIEW · RECEIPT-BOUND EVIDENCE</strong>'
-        '<p>Chart → Question Pack → Answer → immutable acceptance receipt. '
-        'Evidence intake only; no trading or execution authority.</p></div>')
-    body += '<div id="current-question-pack" class="review-note wo07-toolbar" aria-label="Current Review pack actions">'
-    for market in ("NSE", "MCX"):
+    # WO-12: Equity no longer uses the chart / Question Pack / Answer workflow.
+    legacy = not WO12_NSE_ENGINE_CARDS
+    has_mcx = legacy or any(row["market"] == "MCX" for row in projection["rows"])
+    chart_markets = ("NSE", "MCX") if legacy else ("MCX",)
+    if not has_mcx:
+        body += ('<section class="review-note"><strong>EQUITY REVIEW</strong><p>Why each candidate was picked, '
+                 'and what it still needs before it is tradeable (Engine v2.2 checks on Kite daily data). '
+                 'No trading or execution authority.</p></section>')
+    if has_mcx:
+      body += '<section class="review-note current-review-operation"><strong>Current Review operation</strong>'
+      if current_import:
+          body += '<p>Exact current run, request and pack match the retained batch below.</p>'
+      elif bulk_import is not None and bulk_import.get("unavailable"):
+          body += '<p role="alert">IMPORT STATUS UNAVAILABLE · no current success is established.</p>'
+      else:
+          body += '<p>No verified import batch for the current run and Question Pack. Older completed activity does not establish current success.</p>'
+      body += '</section>' + _answer_rejection_banner(answer_notice, projection)
+      if (bulk_import is not None and not bulk_import.get("unavailable")
+              and bulk_import["state"] == "COMPLETED" and not current_import
+              and bulk_import.get("run_identity") is not None
+              and projection.get("workspace") is not None and not projection["error"]):
+          historical.append(_bulk_import_panel(bulk_import))
+      else:
+          body += _bulk_import_panel(bulk_import, current=current_import)
+      body += ('<div class="review-note"><strong>NATIVE REVIEW · RECEIPT-BOUND EVIDENCE</strong>'
+          '<p>Chart → Question Pack → Answer → immutable acceptance receipt. '
+          'Evidence intake only; no trading or execution authority.</p></div>')
+      body += '<div id="current-question-pack" class="review-note wo07-toolbar" aria-label="Current Review pack actions">'
+      for market in chart_markets:
         ready = [row for row in projection["rows"] if row["market"] == market and row["complete"] and row["expected"]]
         if ready:
             batch = {key: value for row in ready for key, value in row["expected"].items()}
@@ -5253,8 +5311,10 @@ def _receipt_native_review(projection, promotions_v2=(), bulk_import=None, *, an
             body += ('<span><button disabled title="Complete the required current charts first">CREATE ALL '
                 + market + ' REVIEW PDF</button><small class="wo07-action-reason">Charts required for current '
                 + market + ' candidates.</small></span>')
-    body += '</div>'
+      body += '</div>'
     for package in projection["packages"]:
+        if package["market"] not in chart_markets:
+            continue
         query = urlencode(dict(market=package["market"], publication=package["identity"]))
         pack_panel = ('<div class="review-note wo07-review-pack"><strong>' + escape(package["market"])
             + (' CURRENT REVIEW PACK' if package["expected"] is not None else ' RETAINED REVIEW PACK · STALE') + '</strong><br>'
@@ -5283,7 +5343,15 @@ def _receipt_native_review(projection, promotions_v2=(), bulk_import=None, *, an
                 body += '</div></section>'
             open_market = market
             population = [item for item in ordered if item["market"] == market]
-            body += ('<section class="market-panel wo07-market"><div class="wo07-market-head"><h2>'
+            if market == "NSE" and not legacy:
+                from kronos.browser.swing_engine_cards import engine_view
+                _view = engine_view()
+                body += ('<section class="market-panel wo07-market"><div class="wo07-market-head"><h2>NSE REVIEW</h2><p>'
+                    + str(len(population)) + ' candidates · Engine v2.2 checks '
+                    + ('as of the daily close of ' + escape(_view["as_of"]) if _view else 'not run yet: press Run Engine Log now')
+                    + '</p></div><div class="wo07-card-grid">')
+            else:
+              body += ('<section class="market-panel wo07-market"><div class="wo07-market-head"><h2>'
                 + escape(market) + ' REVIEW</h2><p>'
                 + str(len(population)) + ' candidates · Charts complete <span data-chart-complete-count>'
                 + str(sum(item["complete"] for item in population)) + '</span> · Question Pack ready '
@@ -5291,6 +5359,23 @@ def _receipt_native_review(projection, promotions_v2=(), bulk_import=None, *, an
                 + str(sum(item["evidence"] == "ACCEPTED" for item in population))
                 + '</p></div><div class="wo07-card-grid">')
         direction = row.get("direction")
+        if market == "NSE" and not legacy:
+            # WO-12: why picked + why (not) tradeable; chart / Question Pack / Answer removed.
+            from kronos.browser.swing_engine_cards import review_card
+            evidence = ""
+            if row.get("eligible", True):
+                evidence = (_nse_technical_panel(projection, instrument, row.get("run_identity"),
+                        row.get("assessment_sha256"), direction, row.get("requirement_sha256"))
+                    + _nse_local_panel(projection, instrument, row.get("run_identity"),
+                        row.get("assessment_sha256"), direction, row.get("requirement_sha256")))
+            body += review_card(
+                instrument, direction or "LONG",
+                _nse_technical_report(projection, instrument, row.get("run_identity"),
+                    row.get("assessment_sha256"), direction, row.get("requirement_sha256")),
+                _nse_kronos_badge(projection, instrument, row.get("run_identity"),
+                    row.get("assessment_sha256"), direction, row.get("requirement_sha256")),
+                evidence)
+            continue
         direction_class = ("direction-long" if direction == "LONG" else
             "direction-short" if direction == "SHORT" else "direction-unavailable")
         body += ('<article class="wo07-card"><div class="wo07-card-head"><h3>'

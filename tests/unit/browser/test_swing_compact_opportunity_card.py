@@ -65,3 +65,10 @@ def test_short_direction_and_no_promotion_stay_compact():
     assert 'SHORT' in text and 'Waiting for' not in text and is_open is False
     assert 'Kronos opinion' in text
     assert 'Methodology' not in text and 'Pending requirements' not in text
+
+
+@pytest.fixture(autouse=True)
+def _legacy_nse_cards(monkeypatch):
+    """These tests cover the pre-WO-12 NSE card, kept switchable (WO12_NSE_ENGINE_CARDS)."""
+    import kronos.browser.views as views
+    monkeypatch.setattr(views, "WO12_NSE_ENGINE_CARDS", False)

@@ -1,3 +1,4 @@
+import pytest
 from dataclasses import replace
 from datetime import datetime
 from hashlib import sha256
@@ -767,3 +768,10 @@ def test_v0_eligible_plans_are_absent_from_active_sponsor_page() -> None:
     assert 'class="eligible-selection' not in rendered
     assert "/swing/eligible/" not in rendered
     assert "Attention standard" not in rendered
+
+
+@pytest.fixture(autouse=True)
+def _legacy_nse_cards(monkeypatch):
+    """These tests cover the pre-WO-12 NSE cards, kept switchable (WO12_NSE_ENGINE_CARDS)."""
+    import kronos.browser.views as views
+    monkeypatch.setattr(views, "WO12_NSE_ENGINE_CARDS", False)
