@@ -97,11 +97,22 @@ class SwingEngineLog:
             return
         self._next_check = moment + 30
         now = self.clock()
-        if now.time() < SCHEDULE or self.state.get("last_auto_run") == now.date().isoformat():
+        if now.time() >= SCHEDULE and self.state.get("last_auto_run") != now.date().isoformat():
+            if self.ready():
+                self.start("SCHEDULE")
+            return
+        # WO-13: keep the Swing pages current without waiting for 23:00. Once per
+        # half-day, catch up when the log is behind the latest completed close.
+        after_close = now.time() >= CLOSE_COMPLETE
+        target = now.date() if after_close else now.date() - timedelta(days=1)
+        key = now.date().isoformat() + ("PM" if after_close else "AM")
+        last = self.state.get("last_processed")
+        if last is None or self.state.get("last_catchup_key") == key or last >= target.isoformat():
             return
         if not self.ready():
             return
-        self.start("SCHEDULE")
+        if self.start("CATCHUP"):
+            self.state["last_catchup_key"] = key
 
     def start(self, trigger="MANUAL"):
         with self._lock:
@@ -327,7 +338,7 @@ class SwingEngineLog:
                          "trend_trigger": f.get("trend_trigger"), "pct_to_trigger": f.get("pct_to_trigger"),
                          "strength_ok": (f.get("momentum_rank") is not None
                                          and f.get("momentum_rank") <= f.get("momentum_cutoff", 0)),
-                         # WO-12: enough to explain the verdict on the Swing pages
+                         # WO-13: enough to explain the verdict on the Swing pages
                          "momentum_of": f.get("momentum_of"), "momentum_cutoff": f.get("momentum_cutoff"),
                          "nifty_close": f.get("nifty_close"), "nifty_sma200": f.get("nifty_sma200"),
                          "atr": f.get("atr"), "strong_close_level": f.get("strong_close_level"),
@@ -351,7 +362,7 @@ class SwingEngineLog:
 
     # ------------------------------------------------------------ page view
     def latest_view(self):
-        """WO-12: latest engine verdict per symbol for the Swing pages (read-only)."""
+        """WO-13: latest engine verdict per symbol for the Swing pages (read-only)."""
         today = self.clock().date()
         months = [today.strftime("%Y-%m"), (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")]
         for month in months:

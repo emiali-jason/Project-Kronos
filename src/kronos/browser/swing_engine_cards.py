@@ -1,4 +1,4 @@
-"""WO-12 (Dec 2026): Engine v2.2 stage and reasons on the Swing pages.
+"""WO-13 (Dec 2026): Engine v2.2 stage and reasons on the Swing pages.
 
 Opportunities shows each NSE Probable's stage and only what it is waiting for;
 Review explains why Kronos picked it and why it is (not) tradeable yet.
@@ -107,7 +107,7 @@ def opportunity_card(item, kronos_badges, *, view=None):
             + '">Detailed reasons in Review →</a></p></article>')
 
 
-_TF = {"1W": ("Weekly", "week"), "1D": ("Daily", "day"), "4H": ("4-hour", "4-hour"), "1H": ("Hourly", "hour")}
+_TF = {"1W": ("Weekly", "week"), "1D": ("Daily", "day"), "4H": ("4-hour", "bar"), "1H": ("Hourly", "hour")}
 
 
 def _phrase(name, state, unit):

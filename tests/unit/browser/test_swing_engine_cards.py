@@ -1,4 +1,4 @@
-"""WO-12: engine stage on Opportunities, reasons on Review (display only)."""
+"""WO-13: engine stage on Opportunities, reasons on Review (display only)."""
 import json
 from types import SimpleNamespace
 
@@ -98,7 +98,7 @@ def test_real_nse_opportunity_card_uses_engine_stage_and_mcx_is_unchanged():
     from tests.unit.browser.test_swing_opportunity_sponsor_simplification import fixture
     from kronos.browser.views import _native_opportunity_card
     import kronos.browser.views as views
-    assert views.WO12_NSE_ENGINE_CARDS is True
+    assert views.WO13_NSE_ENGINE_CARDS is True
     cards.set_provider(lambda: {"as_of": "2026-11-30", "rows": {"INFY": dict(ROW, symbol="INFY", verdict="BUY READY")}})
     try:
         _, item, intake = fixture(symbol="INFY")

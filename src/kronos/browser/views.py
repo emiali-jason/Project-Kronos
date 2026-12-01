@@ -743,15 +743,15 @@ def _swing_intake_row(native_intake, item):  # type: ignore[no-untyped-def]
         and (not row.get("eligible") or row.get("assessment_sha256") == item.result_sha256)), None)
 
 
-# WO-12 (Dec 2026, Sponsor): NSE Opportunities show the Engine v2.2 stage and what it
+# WO-13 (Dec 2026, Sponsor): NSE Opportunities show the Engine v2.2 stage and what it
 # is waiting for; NSE Review explains why picked / why not tradeable, without the
 # chart / Question Pack / Answer workflow. False restores the earlier NSE cards.
-WO12_NSE_ENGINE_CARDS = True
+WO13_NSE_ENGINE_CARDS = True
 
 
 def _nse_technical_report(projection, instrument, run_identity, assessment_sha256,
                           direction, requirement_sha256):
-    """WO-12: the exact bound technical summary report, or None (same matching as the panel)."""
+    """WO-13: the exact bound technical summary report, or None (same matching as the panel)."""
     if projection is None or projection.get("error") or not requirement_sha256:
         return None
     workspace = projection.get("workspace")
@@ -771,7 +771,7 @@ def _nse_technical_report(projection, instrument, run_identity, assessment_sha25
 
 def _nse_kronos_badge(projection, instrument, run_identity, assessment_sha256,
                       direction, requirement_sha256):
-    """WO-12: the Kronos Local opinion badge (kept visible beside the engine stage)."""
+    """WO-13: the Kronos Local opinion badge (kept visible beside the engine stage)."""
     selection = _nse_local_selection(projection, instrument, run_identity, assessment_sha256,
                                      direction, requirement_sha256)
     result = None if selection is None else selection[3]
@@ -1335,8 +1335,8 @@ def _native_opportunity_card(
         + pending_markup + '</div>'
     )
     compact = _swing_compact_summary(item, native_intake, intake_row, v2, pending)
-    if item.product_path is NativeProductPath.NSE and WO12_NSE_ENGINE_CARDS:
-        # WO-12: Opportunities shows only the stage and what it is waiting for;
+    if item.product_path is NativeProductPath.NSE and WO13_NSE_ENGINE_CARDS:
+        # WO-13: Opportunities shows only the stage and what it is waiting for;
         # the detailed reasons live on Review.
         from kronos.browser.swing_engine_cards import opportunity_card
         return opportunity_card(item, _nse_kronos_badge(
@@ -5274,8 +5274,8 @@ def _receipt_native_review(projection, promotions_v2=(), bulk_import=None, *, an
     current_import = _bulk_import_current(bulk_import, projection)
     historical = []
     body = _intake_workspace_header(projection, show_internal=not promotions_v2)
-    # WO-12: Equity no longer uses the chart / Question Pack / Answer workflow.
-    legacy = not WO12_NSE_ENGINE_CARDS
+    # WO-13: Equity no longer uses the chart / Question Pack / Answer workflow.
+    legacy = not WO13_NSE_ENGINE_CARDS
     has_mcx = legacy or any(row["market"] == "MCX" for row in projection["rows"])
     chart_markets = ("NSE", "MCX") if legacy else ("MCX",)
     if not has_mcx:
@@ -5360,7 +5360,7 @@ def _receipt_native_review(projection, promotions_v2=(), bulk_import=None, *, an
                 + '</p></div><div class="wo07-card-grid">')
         direction = row.get("direction")
         if market == "NSE" and not legacy:
-            # WO-12: why picked + why (not) tradeable; chart / Question Pack / Answer removed.
+            # WO-13: why picked + why (not) tradeable; chart / Question Pack / Answer removed.
             from kronos.browser.swing_engine_cards import review_card
             evidence = ""
             if row.get("eligible", True):

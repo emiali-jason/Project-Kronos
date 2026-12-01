@@ -188,3 +188,20 @@ def test_repeat_run_refreshes_today_without_touching_paper(tmp_path):
     assert json.dumps(el.state, sort_keys=True) == before
     rows = [r for r in json.loads(path.read_text())["rows"] if r["date"] == m.dates[-1]]
     assert len(rows) == 10 and [r for r in rows if r["symbol"] == "HOT"][0]["selected"] is True
+
+
+def test_catchup_keeps_pages_current_once_per_half_day(tmp_path):
+    clock = {"t": datetime(2026, 12, 1, 9, 30, tzinfo=IST)}
+    el = log(tmp_path, clock=lambda: clock["t"])
+    calls = []
+    el._run = lambda: calls.append(clock["t"]) or {"processed_days": 1}
+    el.poll(); assert calls == []                       # never started: no automatic first run
+    el.state["last_processed"] = "2026-11-03"
+    el._next_check = 0; el.poll(); assert len(calls) == 1          # morning: behind yesterday's close
+    el._next_check = 0; el.poll(); assert len(calls) == 1          # once per half-day
+    el.state["last_processed"] = "2026-11-30"
+    clock["t"] = datetime(2026, 12, 1, 16, 0, tzinfo=IST); el._next_check = 0
+    el.poll(); assert len(calls) == 2                               # after the close: today's candle
+    el.state["last_processed"] = "2026-12-01"
+    clock["t"] = datetime(2026, 12, 1, 18, 0, tzinfo=IST); el._next_check = 0
+    el.poll(); assert len(calls) == 2                               # already current

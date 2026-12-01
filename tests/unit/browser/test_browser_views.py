@@ -772,6 +772,6 @@ def test_v0_eligible_plans_are_absent_from_active_sponsor_page() -> None:
 
 @pytest.fixture(autouse=True)
 def _legacy_nse_cards(monkeypatch):
-    """These tests cover the pre-WO-12 NSE cards, kept switchable (WO12_NSE_ENGINE_CARDS)."""
+    """These tests cover the pre-WO-13 NSE cards, kept switchable (WO13_NSE_ENGINE_CARDS)."""
     import kronos.browser.views as views
-    monkeypatch.setattr(views, "WO12_NSE_ENGINE_CARDS", False)
+    monkeypatch.setattr(views, "WO13_NSE_ENGINE_CARDS", False)

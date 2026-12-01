@@ -2750,6 +2750,6 @@ def test_review_writer_invalidates_before_commit_and_preserves_rejected_bytes(na
 
 @pytest.fixture(autouse=True)
 def _legacy_nse_cards(monkeypatch):
-    """These tests cover the pre-WO-12 NSE Review cards, kept switchable (WO12_NSE_ENGINE_CARDS)."""
+    """These tests cover the pre-WO-13 NSE Review cards, kept switchable (WO13_NSE_ENGINE_CARDS)."""
     import kronos.browser.views as views
-    monkeypatch.setattr(views, "WO12_NSE_ENGINE_CARDS", False)
+    monkeypatch.setattr(views, "WO13_NSE_ENGINE_CARDS", False)
