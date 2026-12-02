@@ -390,7 +390,7 @@ class SwingEngineLog:
                     for day in log.get("days", []):
                         day.update(events="", selected=0, taken_this_month=0, open_positions=0)
                     for row in log.get("rows", []):
-                        row["selected"] = False
+                        row["selected"] = row.get("date") == s.get("last_processed") and row.get("verdict") == "BUY NOW"
                         if row.get("note") in {"already in a paper trade", "monthly limit reached"}:
                             row["note"] = ""
                     tmp = log_path.with_suffix(".tmp"); tmp.write_text(json.dumps(log)); os.replace(tmp, log_path)
@@ -398,7 +398,23 @@ class SwingEngineLog:
                 if book.exists():
                     os.replace(book, self.workbook_root / f"KRONOS_Engine_v2.2_Log_{month}_set-aside-{stamp}.xlsx")
             start = s.get("last_processed")
-            s.update(started=start, pending=[], open=[], closed=[], taken={},
+            # The restart close's own BUY NOW signals belong to the new record: they
+            # were only held back by positions that are now set aside.
+            pending = []
+            if start:
+                try:
+                    day_rows = json.loads(self._month_log_path(start[:7]).read_text()).get("rows", [])
+                except (OSError, ValueError):
+                    day_rows = []
+                now_rows = sorted((r for r in day_rows if r.get("date") == start and r.get("verdict") == "BUY NOW"
+                                   and r.get("close") is not None and r.get("atr") is not None),
+                                  key=lambda r: -(r.get("ext_atr") or 0))
+                for rank, r in enumerate(now_rows, 1):
+                    pending.append({"symbol": r["symbol"], "signal_date": start, "setup": r.get("setup") or "TREND",
+                                    "signal_close": r["close"], "atr": r["atr"],
+                                    "priority": r.get("ext_atr"), "day_rank": rank, "month_seq": rank})
+            taken = {start[:7]: len(pending)} if pending else {}
+            s.update(started=start, pending=pending, open=[], closed=[], taken=taken,
                      restarts=s.get("restarts", []) + [{"at": self.clock().isoformat(), "from_close": start,
                                                         "set_aside": stamp, "trades_set_aside": len(trades)}])
             self._save()
@@ -407,7 +423,8 @@ class SwingEngineLog:
                     self.write_workbook(month)
                 except Exception:
                     pass
-            return {"from_close": start, "trades_set_aside": len(trades), "stamp": stamp}
+            return {"from_close": start, "trades_set_aside": len(trades), "stamp": stamp,
+                    "pending_from_close": [p["symbol"] for p in pending]}
         finally:
             with self._lock:
                 self._running = False

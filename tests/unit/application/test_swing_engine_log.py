@@ -219,7 +219,8 @@ def test_restart_paper_sets_trades_aside_and_keeps_everything(tmp_path):
     (tmp_path / "wb").mkdir(exist_ok=True)
     (tmp_path / "wb" / "KRONOS_Engine_v2.2_Log_2026-11.xlsx").write_bytes(b"old")
     result = el.restart_paper()
-    assert result == {"from_close": "2026-12-01", "trades_set_aside": 2, "stamp": "20261201-1755"}
+    assert result == {"from_close": "2026-12-01", "trades_set_aside": 2, "stamp": "20261201-1755",
+                      "pending_from_close": []}
     s = el.state
     assert s["started"] == "2026-12-01" and s["open"] == [] and s["closed"] == [] and s["taken"] == {}
     assert s["restarts"][0]["trades_set_aside"] == 2
@@ -233,3 +234,23 @@ def test_restart_paper_sets_trades_aside_and_keeps_everything(tmp_path):
     assert (tmp_path / "wb" / "KRONOS_Engine_v2.2_Log_2026-11.xlsx").read_bytes() != b"old"   # fresh workbook
     el._running = True
     assert el.restart_paper() is None                                             # never during a run
+
+
+
+def test_restart_keeps_the_restart_close_buy_now_signal(tmp_path):
+    el = log(tmp_path, clock=lambda: datetime(2026, 12, 1, 17, 55, tzinfo=IST))
+    old = {"symbol": "KOTAKBANK", "signal_date": "2026-11-05", "entry_date": "2026-11-06", "entry": 464.15}
+    el.state.update(started="2026-11-03", last_processed="2026-12-01", open=[old], taken={"2026-11": 25})
+    el._save()
+    (tmp_path / "state").mkdir(exist_ok=True)
+    (tmp_path / "state" / "verdicts-2026-12.json").write_text(json.dumps({"days": [{"date": "2026-12-01", "events": ""}], "rows": [
+        {"date": "2026-12-01", "symbol": "KOTAKBANK", "verdict": "BUY NOW", "selected": False,
+         "note": "already in a paper trade", "close": 521.9, "atr": 11.5, "setup": "TREND", "ext_atr": 3.4},
+        {"date": "2026-12-01", "symbol": "WIPRO", "verdict": "WATCH", "close": 195.97, "atr": 5.2, "ext_atr": 2.5}]}))
+    result = el.restart_paper()
+    assert result["pending_from_close"] == ["KOTAKBANK"]
+    p = el.state["pending"][0]
+    assert p["symbol"] == "KOTAKBANK" and p["signal_date"] == "2026-12-01" and p["signal_close"] == 521.9
+    assert el.state["open"] == [] and el.state["taken"] == {"2026-12": 1}
+    rows = json.loads((tmp_path / "state" / "verdicts-2026-12.json").read_text())["rows"]
+    assert rows[0]["selected"] is True and rows[0]["note"] == "" and rows[1]["selected"] is False
